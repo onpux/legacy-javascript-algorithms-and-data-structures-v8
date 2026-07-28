@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Query Engine Playground</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <main class="playground">
+        <header class="playground__header">
+            <h1 class="playground__title">Query Engine</h1>
+            <p class="playground__subtitle">
+                Experiment with the <a href="https://github.com/usuario/legacy-javascript-algorithms-and-data-structures-v8">Query Engine</a>
+                — a lazy, immutable JavaScript query library for JSON collections.
+            </p>
+        </header>
+
+        <section class="panel" aria-label="Dataset">
+            <h2 class="panel__title">Dataset</h2>
+            <div class="panel__toolbar">
+                <button id="btn-reset" class="btn" type="button">Reset</button>
+                <button id="btn-validate-json" class="btn" type="button">Validate JSON</button>
+            </div>
+            <textarea
+                id="dataset-input"
+                class="panel__textarea"
+                spellcheck="false"
+                aria-label="JSON dataset input"
+            >[
+  { "name": "Ana",     "age": 25, "country": "MX", "active": true  },
+  { "name": "Luis",    "age": 17, "country": "MX", "active": true  },
+  { "name": "Carlos",  "age": 30, "country": "CO", "active": false },
+  { "name": "Sofia",   "age": 22, "country": "MX", "active": true  },
+  { "name": "Pedro",   "age": 15, "country": "CO", "active": true  }
+]</textarea>
+            <p id="dataset-status" class="panel__status panel__status--ok" role="status">✅ Valid JSON</p>
+        </section>
+
+        <section class="panel" aria-label="Query">
+            <h2 class="panel__title">Query</h2>
+            <div class="panel__toolbar">
+                <button id="btn-run" class="btn btn--primary" type="button">Execute</button>
+                <button id="btn-copy-code" class="btn" type="button">Copy code</button>
+            </div>
+            <textarea
+                id="query-input"
+                class="panel__textarea panel__textarea--code"
+                spellcheck="false"
+                rows="7"
+                aria-label="Query code input"
+                placeholder="Write your query here..."
+            >query(data)
+    .where(u => u.age >= 18)
+    .where(u => u.active)
+    .orderBy('age', 'asc')
+    .select(['name', 'country'])
+    .execute();</textarea>
+        </section>
+
+        <section class="pipeline-section" aria-label="Pipeline">
+            <h2 class="panel__title">Pipeline</h2>
+            <ol id="pipeline-list" class="pipeline-list" aria-label="Execution pipeline steps">
+                <li class="pipeline-list__item">Filters: <code>where</code> (age >= 18), <code>where</code> (active)</li>
+                <li class="pipeline-list__item">Sort: <code>orderBy('age', 'asc')</code></li>
+                <li class="pipeline-list__item">Project: <code>select(['name', 'country'])</code></li>
+                <li class="pipeline-list__item">Limit: <code>execute()</code> (no limit)</li>
+            </ol>
+        </section>
+
+        <section class="result-section" aria-label="Result">
+            <h2 class="panel__title result-section__title">Result</h2>
+            <div id="result-stats" class="result-section__stats" role="status"></div>
+            <pre id="result-output" class="result-section__output"><code>Click "Execute" to run the query.</code></pre>
+        </section>
+
+        <section class="error-section" id="error-section" aria-label="Errors" hidden>
+            <h2 class="panel__title panel__title--error">Error</h2>
+            <pre id="error-output" class="error-section__output" role="alert"></pre>
+        </section>
+    </main>
+
+    <script type="module" src="app.js"></script>
+</body>
+</html>
