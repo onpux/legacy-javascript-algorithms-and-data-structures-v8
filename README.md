@@ -56,16 +56,42 @@ A badge says you passed. This code says you can build.
 ### Run the tests
 
 ```bash
-node tests/query-engine.test.js
+npm test
 ```
 
-Expected output: all tests pass.
+Expected output: all 44 tests pass.
 
 ### Open the playground
 
 Open `playground/index.html` in any modern browser. No server required.
 
-Edit the JSON dataset, write a query, click **Execute**. The pipeline visualization shows which operations run and in what order.
+Edit the JSON dataset, write a declarative query, and click **Execute**. The playground accepts only the documented query grammar; it does not run JavaScript supplied in the query field.
+
+```javascript
+query(data)
+    .where(user => user.age >= 18 && user.active === true)
+    .orderBy('age', 'desc')
+    .select(['name', 'country'])
+    .limit(10)
+    .execute();
+```
+
+The playground supports `where` predicates with field paths, strings, numbers, booleans, `null`, parentheses, `!`, `&&`, `||`, `===`, `!==`, and numeric/string comparisons. Its only pipeline methods are `where`, `orderBy`, `select`, `limit`, and the final `execute`.
+
+## Security model and limitations
+
+- The playground tokenizes the query and parses it into an AST; an interpreter evaluates only the operators and pipeline methods listed above. Arbitrary JavaScript, assignments, function calls, and prototype-sensitive field names are rejected. No `eval()` or `new Function()` is used.
+- Dataset content is parsed as JSON and result/pipeline content is rendered as text. The playground's CSP allows only its local scripts and styles and disables network connections.
+- This parser is a safer query language, not a general JavaScript sandbox or a defense against browser/runtime vulnerabilities. The exported library API still accepts JavaScript callback predicates in `.where()`; those callbacks are intended for trusted code, not user-entered query text.
+- The playground has no input-size or execution-time limits. Very large JSON documents can consume memory or make the browser unresponsive.
+
+## Verification
+
+```bash
+npm test
+```
+
+The test command runs the query-engine and parser regression suites with Node.js's built-in test runner. The GitHub Actions workflow runs the same command with read-only repository permissions and a SHA-pinned checkout action.
 
 ---
 
@@ -180,13 +206,14 @@ const result = query(users)
 | API design | ✅ Exists | `docs/api-design.md` (frozen before implementation) |
 | Implementation | ✅ Exists | `src/query-engine.js` |
 | Test suite | ✅ Exists | `tests/query-engine.test.js` |
-| **Test execution** | **✅ Verified** | `node tests/query-engine.test.js` → 38/38 passing (see note below) |
+| Parser security tests | ✅ Exists | `tests/query-parser.test.js` |
+| **Test execution** | **✅ Verified** | `npm test` → 44/44 passing |
 | Playground UI | ✅ Exists | `playground/index.html` |
-| **Playground tested** | **⏳ Pending** | Requires opening in browser |
+| **Playground tested** | **✅ Verified** | Browser run: default query works; assignment payload rejected; HTML-like pipeline value remains text |
 | Documentation | ✅ Exists | `README.md` + 5 files in `docs/` |
 | **GitHub Pages** | **⏳ Pending** | Requires deploy configuration |
 
-> **Nota sobre la verificación de tests (2026-07-28):** la primera ejecución real arrojó 31/35 passing. Se detectó un bug de inmutabilidad (shallow clone en `execute()` no protegía objetos anidados) y una aserción incorrecta en el test `Pipeline execution order`. Ambos se corrigieron: se implementó `deepClone` propio (ver decisión #11 en `docs/design-decisions.md`) y se añadieron 3 tests nuevos para el contrato de JSON anidado (`R15`). Resultado final: 38/38 passing, verificado en este entorno.
+> Las pruebas de seguridad del parser incluyen rechazos de asignaciones, llamadas arbitrarias, métodos no permitidos y acceso a propiedades sensibles de prototipos.
 
 ## Project tree
 
@@ -196,12 +223,14 @@ src/
 
 tests/
   query-engine.test.js  ← Test suite (14 test groups)
+  query-parser.test.js  ← Parser and injection regressions
   test-plan.md          ← Test plan document
 
 playground/
   index.html            ← Demo UI
   styles.css            ← Dark theme styles
-  app.js                ← Playground logic
+  app.js                ← Safe UI and query execution
+  query-parser.js       ← Whitelisted tokenizer, parser, and evaluator
 
 docs/
   product-discovery.md  ← Why this project exists

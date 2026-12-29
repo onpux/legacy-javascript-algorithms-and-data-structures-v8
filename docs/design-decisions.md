@@ -238,11 +238,13 @@ En lugar de tener toda la lógica dentro del método `execute()`.
 | Nueva instancia en cada método | Alta — inmutabilidad clara | Bajo — O(n) en la pipeline (no en los datos). Array corto |
 | Copy + sort en `orderBy` | Alta — no muta el original | Medio — O(n log n) con copia extra. Aceptable para arrays moderados |
 | `JSON.parse` en el playground | Alta — sin dependencias | Bajo — solo ocurre al hacer clic en Execute |
-| `new Function()` en el playground | Alta — evalúa código de usuario | Bajo — riesgo de seguridad, pero es un entorno local de demostración |
+| Parser declarativo del playground | Media — lexer y AST pequeños con operadores explícitos | Alto — no ejecuta JavaScript arbitrario; el lenguaje limitado rechaza sintaxis fuera de la lista permitida |
 
 ### Conclusión
 
 En todos los casos se priorizó **simplicidad y claridad sobre micro-optimización**. El Query Engine no está diseñado para procesar millones de registros. Está diseñado para ser legible, predecible y correcto.
+
+El playground no evalúa JavaScript arbitrario. `playground/query-parser.js` tokeniza la consulta, analiza una gramática acotada y evalúa un AST con operadores permitidos; los callbacks creados por el evaluador son internos. El API de la biblioteca conserva `.where(callback)` para consumidores que escriben código de confianza.
 
 Si el proyecto creciera, las optimizaciones serían:
 - Combinar múltiples `where()` en una sola función AND
