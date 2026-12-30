@@ -64,8 +64,44 @@ describe('declarative playground query parser', () => {
             /not allowed/
         );
         assert.throws(
+            () => parseQuerySource('query(data).where(row => row.address.prototype).execute()'),
+            /not allowed/
+        );
+        assert.throws(
             () => parseQuerySource("query(data).select(['constructor']).execute()"),
             /not allowed/
+        );
+    });
+
+    it('rejects queries over the configured source length and token limits', () => {
+        assert.throws(
+            () => parseQuerySource('query(data).execute()', { maxQueryLength: 10 }),
+            /maximum length of 10 characters/
+        );
+        assert.throws(
+            () => parseQuerySource('query(data).execute()', { maxTokens: 4 }),
+            /maximum of 4 tokens/
+        );
+    });
+
+    it('rejects excessive nested expression depth', () => {
+        assert.throws(
+            () => parseQuerySource(
+                'query(data).where(row => (((row.age > 1)))).execute()',
+                { maxAstDepth: 2 }
+            ),
+            /maximum AST depth of 2/
+        );
+    });
+
+    it('stops evaluation when the configured step budget is exhausted', () => {
+        assert.throws(
+            () => executeQuerySource(
+                'query(data).where(row => row.age >= 18).execute()',
+                [{ age: 25 }],
+                { maxEvaluationSteps: 3 }
+            ),
+            /maximum of 3 evaluation steps/
         );
     });
 

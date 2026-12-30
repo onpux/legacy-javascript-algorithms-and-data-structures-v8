@@ -59,7 +59,7 @@ A badge says you passed. This code says you can build.
 npm test
 ```
 
-Expected output: all 44 tests pass.
+Expected output: all 47 tests pass.
 
 ### Open the playground
 
@@ -78,12 +78,18 @@ query(data)
 
 The playground supports `where` predicates with field paths, strings, numbers, booleans, `null`, parentheses, `!`, `&&`, `||`, `===`, `!==`, and numeric/string comparisons. Its only pipeline methods are `where`, `orderBy`, `select`, `limit`, and the final `execute`.
 
+The parser exposes configurable limits through the second argument to
+`parseQuerySource` and the third argument to `executeQuerySource`. Defaults are
+4,096 query characters, 512 tokens, AST depth 32, and 10,000 evaluation steps.
+Callers may lower these limits; the parser rejects values above those hard
+ceilings.
+
 ## Security model and limitations
 
 - The playground tokenizes the query and parses it into an AST; an interpreter evaluates only the operators and pipeline methods listed above. Arbitrary JavaScript, assignments, function calls, and prototype-sensitive field names are rejected. No `eval()` or `new Function()` is used.
 - Dataset content is parsed as JSON and result/pipeline content is rendered as text. The playground's CSP allows only its local scripts and styles and disables network connections.
 - This parser is a safer query language, not a general JavaScript sandbox or a defense against browser/runtime vulnerabilities. The exported library API still accepts JavaScript callback predicates in `.where()`; those callbacks are intended for trusted code, not user-entered query text.
-- The playground has no input-size or execution-time limits. Very large JSON documents can consume memory or make the browser unresponsive.
+- The parser enforces query length, token, AST-depth, and evaluation-step limits and throws a `RangeError` when a limit is exceeded. These limits cover query parsing/evaluation, not the size or nesting depth of JSON entered in the dataset editor. The exported library API still has no execution budget and its JavaScript callbacks are trusted-code only.
 
 ## Verification
 
@@ -207,7 +213,7 @@ const result = query(users)
 | Implementation | ✅ Exists | `src/query-engine.js` |
 | Test suite | ✅ Exists | `tests/query-engine.test.js` |
 | Parser security tests | ✅ Exists | `tests/query-parser.test.js` |
-| **Test execution** | **✅ Verified** | `npm test` → 44/44 passing |
+| **Test execution** | **✅ Verified** | `npm test` → 47/47 passing |
 | Playground UI | ✅ Exists | `playground/index.html` |
 | **Playground tested** | **✅ Verified** | Browser run: default query works; assignment payload rejected; HTML-like pipeline value remains text |
 | Documentation | ✅ Exists | `README.md` + 5 files in `docs/` |
