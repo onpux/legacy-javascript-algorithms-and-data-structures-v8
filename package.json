@@ -5,6 +5,6 @@
     "type": "module",
     "description": "Query Engine for JSON Collections — a demonstration of JavaScript, algorithms, and engineering design.",
     "scripts": {
-        "test": "node tests/query-engine.test.js"
+        "test": "node --test tests/*.test.js"
     }
 }

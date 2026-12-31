@@ -197,7 +197,7 @@ function compare(a, b) {
  * @param {Operation[]} pipeline
  * @returns {PipelineGroups}
  */
-function groupPipeline(pipeline) {
+function groupPipeline(pipeline, consumeStep) {
     /** @type {PipelineGroups} */
     const groups = {
         filters: [],
@@ -207,6 +207,7 @@ function groupPipeline(pipeline) {
     };
 
     for (const op of pipeline) {
+        consumeStep();
         switch (op.type) {
             case 'where':
                 groups.filters.push(op);
@@ -232,12 +233,15 @@ function groupPipeline(pipeline) {
  * @param {WhereOp[]} filters
  * @returns {Object[]}
  */
-function applyFilters(data, filters) {
+function applyFilters(data, filters, consumeStep) {
     if (filters.length === 0) return data;
 
     let result = data;
     for (const filter of filters) {
-        result = result.filter(filter.predicate);
+        result = result.filter(item => {
+            consumeStep();
+            return filter.predicate(item);
+        });
     }
     return result;
 }
@@ -248,14 +252,19 @@ function applyFilters(data, filters) {
  * @param {OrderByOp} op
  * @returns {Object[]}
  */
-function applyOrderBy(data, op) {
+function applyOrderBy(data, op, consumeStep) {
     if (!op) return data;
 
     // Create a copy before sorting (sort mutates in place)
-    const sorted = [...data];
+    const sorted = [];
+    for (const item of data) {
+        consumeStep();
+        sorted.push(item);
+    }
     const direction = op.direction;
 
     sorted.sort((a, b) => {
+        consumeStep();
         const cmp = compare(a[op.key], b[op.key]);
         return direction === 'desc' ? -cmp : cmp;
     });
@@ -269,12 +278,14 @@ function applyOrderBy(data, op) {
  * @param {SelectOp} op
  * @returns {Object[]}
  */
-function applySelect(data, op) {
+function applySelect(data, op, consumeStep) {
     if (!op) return data;
 
     return data.map(item => {
+        consumeStep();
         const projected = {};
         for (const key of op.keys) {
+            consumeStep();
             if (Object.prototype.hasOwnProperty.call(item, key)) {
                 projected[key] = item[key];
             }
@@ -289,9 +300,15 @@ function applySelect(data, op) {
  * @param {LimitOp} op
  * @returns {Object[]}
  */
-function applyLimit(data, op) {
+function applyLimit(data, op, consumeStep) {
     if (!op) return data;
-    return data.slice(0, op.n);
+
+    const result = [];
+    for (let index = 0; index < Math.min(data.length, op.n); index++) {
+        consumeStep();
+        result.push(data[index]);
+    }
+    return result;
 }
 
 /**
@@ -309,7 +326,8 @@ function applyLimit(data, op) {
  * @param {*} value - A JSON-serializable value
  * @returns {*} An independent deep copy of value
  */
-function deepClone(value) {
+function deepClone(value, consumeStep) {
+    consumeStep();
     if (value === null || typeof value !== 'object') {
         // Primitives (string, number, boolean) and null are already
         // independent — no reference is shared.
@@ -317,12 +335,12 @@ function deepClone(value) {
     }
 
     if (Array.isArray(value)) {
-        return value.map(item => deepClone(item));
+        return value.map(item => deepClone(item, consumeStep));
     }
 
     const result = {};
     for (const key of Object.keys(value)) {
-        result[key] = deepClone(value[key]);
+        result[key] = deepClone(value[key], consumeStep);
     }
     return result;
 }
@@ -433,26 +451,30 @@ class Query {
      *
      * This is independent of the order in which methods were chained.
      *
+     * @param {{consumeStep?: Function}} [options]
      * @returns {Object[]} A new array with the processed results
      */
-    execute() {
+    execute({ consumeStep = () => {} } = {}) {
         // Start with a deep copy of the original collection so the
         // result is fully independent of the source data (immutability
         // contract — see docs/design-decisions.md).
-        let result = this.#collection.map(item => deepClone(item));
-        const groups = groupPipeline(this.#pipeline);
+        let result = this.#collection.map(item => {
+            consumeStep();
+            return deepClone(item, consumeStep);
+        });
+        const groups = groupPipeline(this.#pipeline, consumeStep);
 
         // 1. Apply all filters (AND)
-        result = applyFilters(result, groups.filters);
+        result = applyFilters(result, groups.filters, consumeStep);
 
         // 2. Apply ordering
-        result = applyOrderBy(result, groups.orderByOp);
+        result = applyOrderBy(result, groups.orderByOp, consumeStep);
 
         // 3. Apply projection
-        result = applySelect(result, groups.selectOp);
+        result = applySelect(result, groups.selectOp, consumeStep);
 
         // 4. Apply limit
-        result = applyLimit(result, groups.limitOp);
+        result = applyLimit(result, groups.limitOp, consumeStep);
 
         return result;
     }

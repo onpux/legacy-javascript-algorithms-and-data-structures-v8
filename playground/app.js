@@ -5,7 +5,7 @@
  * Allows editing a JSON dataset, writing a query, and seeing results.
  */
 
-import { query } from '../src/query-engine.js';
+import { executeQuerySource, parseQuerySource } from './query-parser.js';
 
 // ============================================================
 // DOM references
@@ -76,87 +76,45 @@ function setDatasetStatus(msg, ok) {
 // ============================================================
 
 /**
- * Analyzes query source code and extracts pipeline steps.
- * Uses simple string matching (not a full parser).
- * @param {string} code
+ * Converts parsed query operations into readable pipeline steps.
+ * @param {Array} operations
  * @returns {string[]} Human-readable step descriptions
  */
-function analyzePipeline(code) {
-    const steps = [];
+function analyzePipeline(operations) {
+    if (operations.length === 0) {
+        return ['No operations — returns copy'];
+    }
 
-    // Count where() calls
-    const whereMatches = code.match(/\.where\(/g);
-    if (whereMatches) {
-        const descriptions = [];
-        // Try to extract inline predicate content for display
-        const whereBlocks = code.match(/\.where\(([^)]*)\)/g);
-        if (whereBlocks) {
-            for (const block of whereBlocks) {
-                const inner = block.replace('.where(', '').replace(')', '').trim();
-                descriptions.push(`\`where(${inner.length > 30 ? inner.slice(0, 30) + '…' : inner})\``);
-            }
+    return operations.map(operation => {
+        if (operation.type === 'where') return 'Filter: where(...)';
+        if (operation.type === 'orderBy') {
+            return `Sort: orderBy("${operation.key}", "${operation.direction}")`;
         }
-        steps.push(`Filters: ${descriptions.join(', ')}`);
-    }
-
-    // orderBy
-    const orderByMatch = code.match(/\.orderBy\(([^)]*)\)/);
-    if (orderByMatch) {
-        steps.push(`Sort: \`orderBy(${orderByMatch[1]})\``);
-    }
-
-    // select
-    const selectMatch = code.match(/\.select\(([^)]*)\)/);
-    if (selectMatch) {
-        steps.push(`Project: \`select(${selectMatch[1]})\``);
-    }
-
-    // limit
-    const limitMatch = code.match(/\.limit\(([^)]*)\)/);
-    if (limitMatch) {
-        steps.push(`Limit: \`limit(${limitMatch[1]})\``);
-    }
-
-    steps.push('Execute: \`.execute()\`');
-
-    if (steps.length === 1) {
-        steps[0] = 'No operations — returns shallow copy';
-    }
-
-    return steps;
+        if (operation.type === 'select') {
+            return `Project: select(${JSON.stringify(operation.keys)})`;
+        }
+        return `Limit: ${operation.value}`;
+    }).concat('Execute: .execute()');
 }
 
 /**
- * Renders pipeline steps in the UI.
- * @param {string} queryCode
+ * Renders pipeline steps as text, never as parsed HTML.
+ * @param {Array} operations
  */
-function renderPipeline(queryCode) {
-    const steps = analyzePipeline(queryCode);
-    pipelineList.innerHTML = steps
-        .map((step, i) => `<li class="pipeline-list__item">${step}</li>`)
-        .join('');
+function renderPipeline(operations) {
+    pipelineList.replaceChildren();
+    for (const step of analyzePipeline(operations)) {
+        const item = document.createElement('li');
+        item.className = 'pipeline-list__item';
+        item.textContent = step;
+        pipelineList.append(item);
+    }
 }
 
-// ============================================================
-// Query execution
-// ============================================================
-
-/**
- * Evaluates the user's query in a safe scope.
- *
- * The query code is wrapped in a function that has access to:
- * - `data` — the parsed dataset
- * - `query` — the query engine function
- *
- * @param {string} code
- * @returns {*}
- * @throws {Error}
- */
-function evaluateQuery(code) {
-    // Create a function from the user's code
-    // `data` is injected as a local variable
-    const fn = new Function('data', 'query', code);
-    return fn(currentData, query);
+function showResultMessage(message) {
+    const code = document.createElement('code');
+    code.textContent = message;
+    resultOutput.replaceChildren(code);
 }
 
 /**
@@ -170,7 +128,7 @@ function runQuery() {
     // Validate dataset
     const data = parseDataset();
     if (!data) {
-        resultOutput.innerHTML = '<code>Cannot execute: invalid dataset.</code>';
+        showResultMessage('Cannot execute: invalid dataset.');
         resultStats.textContent = '';
         return;
     }
@@ -178,32 +136,13 @@ function runQuery() {
     // Get query code
     const queryCode = queryInput.value.trim();
     if (!queryCode) {
-        resultOutput.innerHTML = '<code>Write a query and click Execute.</code>';
+        showResultMessage('Write a query and click Execute.');
         resultStats.textContent = '';
         return;
     }
 
-    // Build execution code
-    // We wrap with try/catch and use the injected `data` and `query`
-    const execCode = `
-        try {
-            const result = ${queryCode};
-            return { ok: true, result };
-        } catch (err) {
-            return { ok: false, error: err.message || String(err) };
-        }
-    `;
-
     try {
-        const outcome = evaluateQuery(execCode);
-
-        if (!outcome.ok) {
-            showError(outcome.error);
-            resultOutput.innerHTML = '<code>Query failed. See error below.</code>';
-            resultStats.textContent = '';
-            return;
-        }
-
+        const outcome = executeQuerySource(queryCode, data);
         const result = outcome.result;
 
         // Render result
@@ -211,10 +150,10 @@ function runQuery() {
         resultStats.textContent = `→ ${Array.isArray(result) ? result.length + ' item(s)' : typeof result}`;
 
         // Update pipeline visualization
-        renderPipeline(queryCode);
+        renderPipeline(outcome.operations);
     } catch (err) {
         showError(err.message || String(err));
-        resultOutput.innerHTML = '<code>Unexpected error. See details below.</code>';
+        showResultMessage('Query rejected or failed. See details below.');
         resultStats.textContent = '';
     }
 }
@@ -251,14 +190,14 @@ function resetAll() {
     .execute();`;
 
     // Reset output
-    resultOutput.innerHTML = '<code>Click "Execute" to run the query.</code>';
+    showResultMessage('Click "Execute" to run the query.');
     resultStats.textContent = '';
     errorSection.hidden = true;
     errorOutput.textContent = '';
 
     // Re-parse dataset
     parseDataset();
-    renderPipeline(queryInput.value);
+    renderPipeline(parseQuerySource(queryInput.value));
 }
 
 // ============================================================
@@ -302,4 +241,4 @@ datasetInput.addEventListener('input', () => {
 // ============================================================
 // Parse initial dataset and render pipeline
 parseDataset();
-renderPipeline(queryInput.value);
+renderPipeline(parseQuerySource(queryInput.value));
