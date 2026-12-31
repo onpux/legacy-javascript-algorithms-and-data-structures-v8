@@ -3,7 +3,7 @@
 > A lazy, immutable query engine for JSON collections.  
 > Built to demonstrate JavaScript mastery through clean API design, not feature quantity.
 
-[//]: # "🚀 Live Demo — https://usuario.github.io/legacy-javascript-algorithms-and-data-structures-v8/"
+[//]: # "🚀 Live Demo — https://onpux.github.io/legacy-javascript-algorithms-and-data-structures-v8/"
 
 ---
 
@@ -260,4 +260,4 @@ package.json            ← ES Module config
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
